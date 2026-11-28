@@ -1,11 +1,11 @@
 # MoleditPy ADF Input Generator
 
-[![Python CI](https://github.com/HiroYokoyama/moleditpy_adf_input_generator/actions/workflows/test.yml/badge.svg)](https://github.com/HiroYokoyama/moleditpy_adf_input_generator/actions/workflows/test.yml)
+[![Python CI](https://github.com/HiroYokoyama/moleditpy_adf_input_generator/actions/workflows/tests.yml/badge.svg)](https://github.com/HiroYokoyama/moleditpy_adf_input_generator/actions/workflows/tests.yml)
 [![GitHub tag](https://img.shields.io/github/v/tag/HiroYokoyama/moleditpy_adf_input_generator?label=version)](https://github.com/HiroYokoyama/moleditpy_adf_input_generator/tags)
 [![GitHub Downloads](https://img.shields.io/github/downloads/HiroYokoyama/moleditpy_adf_input_generator/total)](https://github.com/HiroYokoyama/moleditpy_adf_input_generator/releases)
 
 A [MoleditPy](https://github.com/HiroYokoyama/python_molecular_editor) plugin that
-writes **AMS input files for the ADF engine** from the molecule currently
+writes **AMS input files for the [ADF](https://www.scm.com/product/adf/) engine** from the molecule currently
 open in MoleditPy, with a live preview of the complete input before you
 save.
 
