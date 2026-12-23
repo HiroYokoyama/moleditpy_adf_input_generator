@@ -30,10 +30,12 @@ from .generator import (
     NUMERICAL_QUALITIES,
     RELATIVITY_FORMALISMS,
     RELATIVITY_LEVELS,
+    GHOST_PREFIX,
     XC_FUNCTIONALS,
     AdfOptions,
     format_xyz_lines,
     generate_input,
+    job_notes,
     needs_all_electron,
     parse_xyz_lines,
 )
@@ -70,6 +72,19 @@ def molecule_from_context(context):
     return None
 
 
+def _is_ghost(atom):
+    """True for an atom that the XYZ Editor labelled as a ghost (``C:``, ``C-Bq``)."""
+    if not hasattr(atom, "HasProp") or not atom.HasProp("custom_symbol"):
+        return False
+    symbol = atom.GetProp("custom_symbol").strip().upper()
+    return symbol.endswith(":") or symbol == "BQ" or symbol.endswith("-BQ")
+
+
+def _symbol(atom):
+    symbol = atom.GetSymbol()
+    return GHOST_PREFIX + symbol if _is_ghost(atom) else symbol
+
+
 def atoms_from_molecule(mol):
     """Extract [(symbol, x, y, z), ...] from an RDKit-like molecule."""
     if mol is None:
@@ -81,9 +96,9 @@ def atoms_from_molecule(mol):
         for atom in mol.GetAtoms():
             if conformer is not None:
                 pos = conformer.GetAtomPosition(atom.GetIdx())
-                atoms.append((atom.GetSymbol(), pos.x, pos.y, pos.z))
+                atoms.append((_symbol(atom), pos.x, pos.y, pos.z))
             else:
-                atoms.append((atom.GetSymbol(), 0.0, 0.0, 0.0))
+                atoms.append((_symbol(atom), 0.0, 0.0, 0.0))
         return atoms
     except AttributeError:
         return []
@@ -110,6 +125,8 @@ def derive_charge_multiplicity(mol):
         total_electrons = 0
         unpaired = 0
         for atom in mol.GetAtoms():
+            if _is_ghost(atom):  # neither nucleus nor electrons
+                continue
             charge += atom.GetFormalCharge()
             total_electrons += atom.GetAtomicNum()
             unpaired += atom.GetNumRadicalElectrons()
@@ -267,6 +284,11 @@ class AdfInputGeneratorDialog(QDialog):
         preview_group = QGroupBox("Preview")
         preview_layout = QVBoxLayout()
         preview_layout.addWidget(self._preview)
+        self._job_note = QLabel("")
+        self._job_note.setWordWrap(True)
+        self._job_note.setStyleSheet("color: #b35900;")
+        self._job_note.hide()
+        preview_layout.addWidget(self._job_note)
         preview_group.setLayout(preview_layout)
 
         save_button = QPushButton("Save Input File...")
@@ -321,14 +343,17 @@ class AdfInputGeneratorDialog(QDialog):
         # The job counts too: SSB-D needs all electrons in an optimization.
         self._xc.currentTextChanged.connect(self._use_all_electron_if_needed)
         self._job.currentTextChanged.connect(self._use_all_electron_if_needed)
+        self._rel_formalism.currentTextChanged.connect(self._use_all_electron_if_needed)
         self._atoms_edit.textChanged.connect(self._refresh)
         self._refresh()
 
     def _use_all_electron_if_needed(self):
-        # LibXC functionals and meta-GGAs cannot be combined with frozen
+        # LibXC functionals, meta-GGAs and X2C cannot be combined with frozen
         # cores; switch to the all-electron setting instead of only
         # showing an error.
-        if needs_all_electron(self._xc.currentText(), self._job.currentText()):
+        if needs_all_electron(
+            self._xc.currentText(), self._job.currentText()
+        ) or self._rel_formalism.currentText() in ("X2C", "RA-X2C"):
             self._basis_core.setCurrentText("None")
 
     def options(self):
@@ -370,6 +395,12 @@ class AdfInputGeneratorDialog(QDialog):
             return f"# {exc}"
 
     def _refresh(self):
+        try:
+            notes = "\n".join(job_notes(self.options()))
+        except ValueError:  # shown in the preview
+            notes = ""
+        self._job_note.setText(notes)
+        self._job_note.setVisible(bool(notes))
         self._preview.setPlainText(self.preview_text())
 
     def default_save_name(self):

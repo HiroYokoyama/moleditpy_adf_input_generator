@@ -81,6 +81,15 @@ not emitted by the generator.
   `MetaGGA SSB-D` requires an all-electron basis. For these the generator
   raises a clear error unless `Basis Core` is `None`, and the dialog
   switches the core to `None` automatically.
+- **X2C and RA-X2C are for all-electron single points.** The Relativistic
+  effects page: not implemented for frozen cores, optimizations,
+  frequencies and NMR. The generator refuses the other combinations.
+- **Hartree-Fock exchange with a frozen core gets a note, not a refusal.**
+  The manual calls it "not recommended". The Large default core is kept
+  and the dialog says so below the preview.
+- **Ghost atoms.** An atom labelled `C:` or `C-Bq` in the XYZ Editor is
+  written as `Gh.C` (BSSE page) and adds no electrons. ADF then takes the
+  all-electron basis of the chosen `Type` for it.
 
 ## House-convention alignment (non-Pro input generators)
 
