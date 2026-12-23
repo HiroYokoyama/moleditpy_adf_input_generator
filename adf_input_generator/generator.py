@@ -207,16 +207,18 @@ def needs_all_electron(xc, job):
     return _xc_category(xc, job) in ("LibXC", "MetaGGA", "MetaHybrid")
 
 
+def uses_exact_exchange(xc, job):
+    """True for Hartree-Fock and hybrids, where frozen cores are not recommended."""
+    return _xc_category(xc, job) in ("HartreeFock", "Hybrid")
+
+
 #: Formalisms that ADF has for all-electron single points only.
 _X2C_FORMALISMS = ("X2C", "RA-X2C")
 
 
 def job_notes(options):
     """Return remarks on a valid input that the user should read."""
-    if options.basis_core != "None" and _xc_category(options.xc, options.job) in (
-        "HartreeFock",
-        "Hybrid",
-    ):
+    if options.basis_core != "None" and uses_exact_exchange(options.xc, options.job):
         return [
             f"{options.xc} uses Hartree-Fock exchange, for which the ADF manual does "
             "not recommend frozen cores: the frozen orbitals are left out of the "
