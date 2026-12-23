@@ -34,6 +34,7 @@ from .generator import (
     AdfOptions,
     format_xyz_lines,
     generate_input,
+    needs_all_electron,
     parse_xyz_lines,
 )
 
@@ -104,10 +105,12 @@ def derive_charge_multiplicity(mol):
     if mol is None:
         return None
     try:
-        charge = int(mol.GetFormalCharge())
+        # Summed over the atoms: an RDKit Mol has no GetFormalCharge().
+        charge = 0
         total_electrons = 0
         unpaired = 0
         for atom in mol.GetAtoms():
+            charge += atom.GetFormalCharge()
             total_electrons += atom.GetAtomicNum()
             unpaired += atom.GetNumRadicalElectrons()
         total_electrons -= charge
@@ -189,8 +192,17 @@ class AdfInputGeneratorDialog(QDialog):
         if derived is not None:
             charge, multiplicity = derived
             self._charge.setValue(charge)
-            if 1 <= multiplicity <= 10:
-                self._multiplicity.setValue(multiplicity)
+            self._multiplicity.setValue(multiplicity)
+        # Said in the dialog, not swallowed: 0 and 1 look like a result.
+        self._charge_note = QLabel(
+            "Charge and multiplicity could not be taken from the molecule. "
+            "Set them here."
+        )
+        self._charge_note.setWordWrap(True)
+        self._charge_note.setStyleSheet("color: #b35900;")
+        taken = (self._charge.value(), self._multiplicity.value())
+        if mol is None or derived == taken:
+            self._charge_note.hide()
 
         # --- Advanced settings ---
         self._quality = QComboBox()
@@ -270,6 +282,7 @@ class AdfInputGeneratorDialog(QDialog):
         layout = QVBoxLayout(self)
         layout.addWidget(calc_group)
         layout.addWidget(mol_group)
+        layout.addWidget(self._charge_note)
         layout.addWidget(adv_group)
         layout.addWidget(QLabel("Atoms (element x y z, Angstrom)"))
         layout.addWidget(self._atoms_edit)
@@ -305,14 +318,17 @@ class AdfInputGeneratorDialog(QDialog):
             edit.textChanged.connect(self._refresh)
         for check in (self._nosym, self._only_sing, self._only_trip):
             check.toggled.connect(self._refresh)
-        self._xc.currentTextChanged.connect(self._on_xc_changed)
+        # The job counts too: SSB-D needs all electrons in an optimization.
+        self._xc.currentTextChanged.connect(self._use_all_electron_if_needed)
+        self._job.currentTextChanged.connect(self._use_all_electron_if_needed)
         self._atoms_edit.textChanged.connect(self._refresh)
         self._refresh()
 
-    def _on_xc_changed(self, text):
-        # LibXC functionals cannot be combined with frozen cores; switch
-        # to the all-electron setting instead of only showing an error.
-        if text.startswith("LibXC ") and self._basis_core.currentText() != "None":
+    def _use_all_electron_if_needed(self):
+        # LibXC functionals and meta-GGAs cannot be combined with frozen
+        # cores; switch to the all-electron setting instead of only
+        # showing an error.
+        if needs_all_electron(self._xc.currentText(), self._job.currentText()):
             self._basis_core.setCurrentText("None")
 
     def options(self):

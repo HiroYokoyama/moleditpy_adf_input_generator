@@ -75,10 +75,12 @@ not emitted by the generator.
   scalar-ZORA `Relativity`, `SCF Iterations 300 / Converge 1e-6`) are
   written only when the user changes them, keeping the common-case
   output identical to the original v0.1.0 scope.
-- **LibXC forces all-electron.** The XC page states LibXC functionals
-  cannot be used with frozen cores, so the generator raises a clear
-  error unless `Basis Core` is `None`, and the dialog switches the core
-  to `None` automatically when a LibXC functional is picked.
+- **LibXC and meta functionals force all-electron.** The XC page states
+  that LibXC functionals (all of them before AMS2026) and meta-GGA /
+  meta-hybrid functionals cannot be used with frozen cores, and that
+  `MetaGGA SSB-D` requires an all-electron basis. For these the generator
+  raises a clear error unless `Basis Core` is `None`, and the dialog
+  switches the core to `None` automatically.
 
 ## House-convention alignment (non-Pro input generators)
 

@@ -1,7 +1,7 @@
 """Plugin entry points and metadata for the ADF Input Generator plugin."""
 
 PLUGIN_NAME = "ADF Input Generator"
-PLUGIN_VERSION = "0.1.1"
+PLUGIN_VERSION = "0.1.2"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Generate AMS input files for the ADF engine (single point, geometry "

@@ -184,10 +184,28 @@ for _name in _HYBRID:
 XC_FUNCTIONALS["TPSS"] = ("MetaGGA", "TPSS")
 XC_FUNCTIONALS["TPSSh"] = ("MetaHybrid", "TPSSh")
 # SSB-D is special: the GGA form is single-point/NMR only; geometry
-# optimisations must use the MetaGGA form (see _xc_lines).
+# optimisations must use the MetaGGA form (see _xc_category).
 XC_FUNCTIONALS["SSB-D"] = ("GGA", "SSB-D")
 for _name in _LIBXC:
     XC_FUNCTIONALS[f"LibXC {_name}"] = ("LibXC", _name)
+
+
+def _xc_category(xc, job):
+    if xc == "SSB-D" and job == "GeometryOptimization":
+        # The GGA form of SSB-D is single-point/NMR only; the manual
+        # prescribes the MetaGGA form for geometry optimisations.
+        return "MetaGGA"
+    return XC_FUNCTIONALS[xc][0]
+
+
+def needs_all_electron(xc, job):
+    """True when the manual rules out frozen cores for this functional.
+
+    The XC page says so for meta-GGAs, meta-hybrids and the MetaGGA form
+    of SSB-D, and (before AMS2026) for every LibXC functional.
+    """
+    return _xc_category(xc, job) in ("LibXC", "MetaGGA", "MetaHybrid")
+
 
 # Display name -> line emitted inside the XC block (None = no line).
 DISPERSIONS = {
@@ -258,10 +276,10 @@ class AdfOptions:
                 f"Unknown XC functional: {self.xc!r} "
                 f"(expected one of {tuple(XC_FUNCTIONALS)})"
             )
-        if XC_FUNCTIONALS[self.xc][0] == "LibXC" and self.basis_core != "None":
+        if needs_all_electron(self.xc, self.job) and self.basis_core != "None":
             raise ValueError(
-                "LibXC functionals require an all-electron basis: "
-                "set Basis Core to None (LibXC cannot be used with "
+                f"{self.xc} requires an all-electron basis here: "
+                "set Frozen core to None (it cannot be used with "
                 "frozen cores)"
             )
         if self.dispersion not in DISPERSIONS:
@@ -350,11 +368,8 @@ def _fmt(value):
 
 
 def _xc_lines(options):
-    category, token = XC_FUNCTIONALS[options.xc]
-    if options.xc == "SSB-D" and options.job == "GeometryOptimization":
-        # The GGA form of SSB-D is single-point/NMR only; the manual
-        # prescribes the MetaGGA form for geometry optimisations.
-        category = "MetaGGA"
+    category = _xc_category(options.xc, options.job)
+    token = XC_FUNCTIONALS[options.xc][1]
     lines = [f"    {category} {token}" if token else f"    {category}"]
     dispersion_line = DISPERSIONS[options.dispersion]
     if dispersion_line is not None:
