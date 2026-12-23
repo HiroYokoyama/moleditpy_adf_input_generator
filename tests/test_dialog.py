@@ -237,11 +237,21 @@ def test_dialog_opens_for_a_dummy_atom(app):
 
 def test_dialog_notes_exact_exchange_with_a_frozen_core(app):
     dialog = AdfInputGeneratorDialog(mol=WATER)
-    assert dialog._job_note.isHidden()
     dialog._xc.setCurrentText("B3LYP")
-    assert not dialog._job_note.isHidden()
-    dialog._basis_core.setCurrentText("None")
     assert dialog._job_note.isHidden()
+    dialog._basis_core.setCurrentText("Large")
+    assert not dialog._job_note.isHidden()
+    dialog._job.setCurrentText("GeometryOptimization")
+    assert dialog._basis_core.currentText() == "Large"  # the user's choice
+
+
+@pytest.mark.parametrize("xc", ["HF", "B3LYP", "PBE0"])
+def test_dialog_exact_exchange_switches_to_all_electron(app, xc):
+    dialog = AdfInputGeneratorDialog(mol=WATER)
+    assert "Core" not in dialog.preview_text()
+    dialog._xc.setCurrentText(xc)
+    assert dialog._basis_core.currentText() == "None"
+    assert "    Core None\n" in dialog.preview_text()
 
 
 def test_dialog_x2c_switches_to_all_electron(app):

@@ -13,7 +13,7 @@ class FakeContext:
 
 def test_metadata():
     assert plugin.PLUGIN_NAME == "ADF Input Generator"
-    assert plugin.PLUGIN_VERSION == "0.1.3"
+    assert plugin.PLUGIN_VERSION == "0.1.4"
     assert plugin.PLUGIN_LICENSE == "LGPL-3.0-or-later"
     # House metadata of the remote non-Pro generators (CP2K pattern).
     assert plugin.PLUGIN_CATEGORY == "Export"

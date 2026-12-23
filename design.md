@@ -85,8 +85,9 @@ not emitted by the generator.
   effects page: not implemented for frozen cores, optimizations,
   frequencies and NMR. The generator refuses the other combinations.
 - **Hartree-Fock exchange with a frozen core gets a note, not a refusal.**
-  The manual calls it "not recommended". The Large default core is kept
-  and the dialog says so below the preview.
+  The manual calls it "not recommended". Choosing Hartree-Fock or a hybrid
+  sets the core to `None`; a frozen core chosen after that is kept, and the
+  dialog says so below the preview.
 - **Ghost atoms.** An atom labelled `C:` or `C-Bq` in the XYZ Editor is
   written as `Gh.C` (BSSE page) and adds no electrons. ADF then takes the
   all-electron basis of the chosen `Type` for it.

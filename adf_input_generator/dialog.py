@@ -37,6 +37,7 @@ from .generator import (
     generate_input,
     job_notes,
     needs_all_electron,
+    uses_exact_exchange,
     parse_xyz_lines,
 )
 
@@ -343,6 +344,7 @@ class AdfInputGeneratorDialog(QDialog):
         # The job counts too: SSB-D needs all electrons in an optimization.
         self._xc.currentTextChanged.connect(self._use_all_electron_if_needed)
         self._job.currentTextChanged.connect(self._use_all_electron_if_needed)
+        self._xc.currentTextChanged.connect(self._use_all_electron_for_exchange)
         self._rel_formalism.currentTextChanged.connect(self._use_all_electron_if_needed)
         self._atoms_edit.textChanged.connect(self._refresh)
         self._refresh()
@@ -354,6 +356,11 @@ class AdfInputGeneratorDialog(QDialog):
         if needs_all_electron(
             self._xc.currentText(), self._job.currentText()
         ) or self._rel_formalism.currentText() in ("X2C", "RA-X2C"):
+            self._basis_core.setCurrentText("None")
+
+    def _use_all_electron_for_exchange(self):
+        # Only not recommended with a frozen core, so the user can choose one again.
+        if uses_exact_exchange(self._xc.currentText(), self._job.currentText()):
             self._basis_core.setCurrentText("None")
 
     def options(self):
