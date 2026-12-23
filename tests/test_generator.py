@@ -84,9 +84,11 @@ def test_hartree_fock_xc():
 
 def test_lda_and_meta_functionals():
     assert "    LDA VWN\n" in generate_input(WATER, AdfOptions(xc="LDA (VWN)"))
-    assert "    MetaGGA TPSS\n" in generate_input(WATER, AdfOptions(xc="TPSS"))
+    assert "    MetaGGA TPSS\n" in generate_input(
+        WATER, AdfOptions(xc="TPSS", basis_core="None")
+    )
     assert "    MetaHybrid TPSSh\n" in generate_input(
-        WATER, AdfOptions(xc="TPSSh")
+        WATER, AdfOptions(xc="TPSSh", basis_core="None")
     )
     assert "    Hybrid PBE0\n" in generate_input(WATER, AdfOptions(xc="PBE0"))
     assert "    GGA BLYP\n" in generate_input(WATER, AdfOptions(xc="BLYP"))
@@ -184,9 +186,28 @@ def test_ssbd_form_depends_on_job():
     sp = generate_input(WATER, AdfOptions(xc="SSB-D"))
     assert "    GGA SSB-D\n" in sp
     opt = generate_input(
-        WATER, AdfOptions(xc="SSB-D", job="GeometryOptimization")
+        WATER,
+        AdfOptions(
+            xc="SSB-D", job="GeometryOptimization", basis_core="None"
+        ),
     )
     assert "    MetaGGA SSB-D\n" in opt
+
+
+@pytest.mark.parametrize(
+    "xc,job",
+    [
+        ("TPSS", "SinglePoint"),
+        ("TPSSh", "SinglePoint"),
+        ("SSB-D", "GeometryOptimization"),
+    ],
+)
+def test_meta_functionals_refuse_frozen_cores(xc, job):
+    for core in ("Small", "Large"):
+        with pytest.raises(ValueError, match="all-electron"):
+            generate_input(WATER, AdfOptions(xc=xc, job=job, basis_core=core))
+    text = generate_input(WATER, AdfOptions(xc=xc, job=job, basis_core="None"))
+    assert "    Core None\n" in text
 
 
 def test_libxc_requires_all_electron_basis():

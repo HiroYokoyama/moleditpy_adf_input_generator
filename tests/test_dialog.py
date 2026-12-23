@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from adf_input_generator.dialog import (  # noqa: E402
     AdfInputGeneratorDialog,
     atoms_from_context,
+    derive_charge_multiplicity,
 )
 
 
@@ -102,3 +103,104 @@ def test_dialog_advanced_options_reach_preview(app):
     assert "DISPERSION Grimme3 BJDAMP" in text
     assert "NumericalQuality Good" in text
     assert "Lowest 5" in text
+
+
+class _ChargedAtom(_FakeAtom):
+    def __init__(self, idx, symbol, number, charge=0, radicals=0):
+        super().__init__(idx, symbol)
+        self._number, self._charge, self._radicals = number, charge, radicals
+
+    def GetAtomicNum(self):
+        return self._number
+
+    def GetFormalCharge(self):
+        return self._charge
+
+    def GetNumRadicalElectrons(self):
+        return self._radicals
+
+
+class _ChargedMol(_FakeMol):
+    """Like an RDKit Mol: only the atoms have GetFormalCharge()."""
+
+    def __init__(self, *atoms):
+        self._atoms = [_ChargedAtom(i, *atom) for i, atom in enumerate(atoms)]
+
+    def GetAtoms(self):
+        return self._atoms
+
+
+H = ("H", 1)
+AMMONIUM = _ChargedMol(("N", 7, 1), H, H, H, H)
+HYDROXIDE = _ChargedMol(("O", 8, -1), H)
+METHYL = _ChargedMol(("C", 6, 0, 1), H, H, H)
+TRIPLET_O2 = _ChargedMol(("O", 8, 0, 1), ("O", 8, 0, 1))
+WATER = _ChargedMol(("O", 8), H, H)
+
+
+@pytest.mark.parametrize(
+    "mol,expected",
+    [
+        (AMMONIUM, (1, 1)),
+        (HYDROXIDE, (-1, 1)),
+        (METHYL, (0, 2)),
+        (TRIPLET_O2, (0, 3)),
+        (WATER, (0, 1)),
+    ],
+)
+def test_charge_and_multiplicity_reach_the_input(app, mol, expected):
+    assert derive_charge_multiplicity(mol) == expected
+    charge, multiplicity = expected
+    dialog = AdfInputGeneratorDialog(mol=mol)
+    text = dialog.preview_text()
+    assert (f"  Charge {charge}\n" in text) == (charge != 0)
+    assert (
+        f"  Unrestricted\n  SpinPolarization {multiplicity - 1}\n" in text
+    ) == (multiplicity > 1)
+    assert dialog._charge_note.isHidden()
+    dialog._charge.setValue(2)  # a typed value wins
+    assert "  Charge 2\n" in dialog.preview_text()
+
+
+@pytest.mark.parametrize(
+    "smiles,expected",
+    [
+        ("C[NH3+]", (1, 1)),
+        ("CC(=O)[O-]", (-1, 1)),
+        ("[CH3]", (0, 2)),
+        ("[O][O]", (0, 3)),
+    ],
+)
+def test_charge_and_multiplicity_of_rdkit_molecules(smiles, expected):
+    Chem = pytest.importorskip("rdkit.Chem")
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    assert derive_charge_multiplicity(mol) == expected
+
+
+def test_dialog_says_when_the_charge_cannot_be_read(app):
+    dialog = AdfInputGeneratorDialog(mol=_FakeMol())
+    assert not dialog._charge_note.isHidden()
+    assert AdfInputGeneratorDialog()._charge_note.isHidden()  # no molecule
+
+
+@pytest.mark.parametrize("xc", ["TPSS", "TPSSh"])
+def test_dialog_meta_functionals_switch_to_all_electron(app, xc):
+    dialog = AdfInputGeneratorDialog(mol=WATER)
+    dialog._xc.setCurrentText(xc)
+    assert dialog._basis_core.currentText() == "None"
+    assert "    Core None\n" in dialog.preview_text()
+
+
+@pytest.mark.parametrize("job_first", [True, False])
+def test_dialog_ssbd_optimization_switches_to_all_electron(app, job_first):
+    dialog = AdfInputGeneratorDialog(mol=WATER)
+    steps = [
+        lambda: dialog._job.setCurrentText("GeometryOptimization"),
+        lambda: dialog._xc.setCurrentText("SSB-D"),
+    ]
+    for step in steps if job_first else reversed(steps):
+        assert dialog._basis_core.currentText() == "Large"
+        step()
+    text = dialog.preview_text()
+    assert "    Core None\n" in text
+    assert "    MetaGGA SSB-D\n" in text

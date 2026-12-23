@@ -31,8 +31,9 @@ generators.
   the documented GGA list (BP86, PBE, BLYP, revPBE, RPBE, OPBE, S12g,
   SSB-D, …), hybrids (B3LYP, PBE0, BHandHLYP, mPW1K, S12H, …), TPSS /
   TPSSh, and a famous LibXC subset (M06-L, M06, M06-2X, CAM-B3LYP,
-  HSE06, WB97X, …; LibXC selections automatically switch to an
-  all-electron basis, as the manual requires)
+  HSE06, WB97X, …). LibXC selections, TPSS, TPSSh and an SSB-D
+  optimization automatically switch to an all-electron basis, as the
+  manual requires
 - **Dispersion** — Grimme3 (D3), Grimme3 BJDAMP (D3-BJ), Grimme4 (D4),
   dDsC, UFF, MBD, or the old DFT-D, inside the `XC` block
 - **Charge and multiplicity** are read straight from the molecule; open
