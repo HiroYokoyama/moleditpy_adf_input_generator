@@ -158,8 +158,8 @@ def test_charge_and_multiplicity_reach_the_input(app, mol, expected):
         f"  Unrestricted\n  SpinPolarization {multiplicity - 1}\n" in text
     ) == (multiplicity > 1)
     assert dialog._charge_note.isHidden()
-    dialog._charge.setValue(2)  # a typed value wins
-    assert "  Charge 2\n" in dialog.preview_text()
+    dialog._charge.setValue(charge + 2)  # a typed value wins
+    assert f"  Charge {charge + 2}\n" in dialog.preview_text()
 
 
 @pytest.mark.parametrize(
@@ -204,3 +204,48 @@ def test_dialog_ssbd_optimization_switches_to_all_electron(app, job_first):
     text = dialog.preview_text()
     assert "    Core None\n" in text
     assert "    MetaGGA SSB-D\n" in text
+
+
+def _labelled(smiles, index, label):
+    Chem = pytest.importorskip("rdkit.Chem")
+    from rdkit.Chem import AllChem
+
+    mol = Chem.AddHs(Chem.MolFromSmiles(smiles))
+    AllChem.EmbedMolecule(mol, randomSeed=42)
+    mol.GetAtomWithIdx(index).SetProp("custom_symbol", label)
+    return mol
+
+
+@pytest.mark.parametrize("label", ["C:", "C-Bq"])
+def test_ghost_atom_of_the_xyz_editor_is_written_as_a_ghost(app, label):
+    dialog = AdfInputGeneratorDialog(mol=_labelled("C", 0, label))
+    text = dialog.preview_text()
+    assert "    Gh.C " in text
+    assert "    C " not in text
+
+
+def test_a_plain_custom_label_is_no_ghost(app):
+    assert "    C  " in AdfInputGeneratorDialog(mol=_labelled("C", 0, "C1")).preview_text()
+
+
+def test_dialog_opens_for_a_dummy_atom(app):
+    Chem = pytest.importorskip("rdkit.Chem")
+    dialog = AdfInputGeneratorDialog(mol=Chem.MolFromSmiles("*C"))
+    assert dialog._atoms_edit.toPlainText().startswith("*")
+    assert dialog.preview_text() == "# Invalid element symbol: '*'"
+
+
+def test_dialog_notes_exact_exchange_with_a_frozen_core(app):
+    dialog = AdfInputGeneratorDialog(mol=WATER)
+    assert dialog._job_note.isHidden()
+    dialog._xc.setCurrentText("B3LYP")
+    assert not dialog._job_note.isHidden()
+    dialog._basis_core.setCurrentText("None")
+    assert dialog._job_note.isHidden()
+
+
+def test_dialog_x2c_switches_to_all_electron(app):
+    dialog = AdfInputGeneratorDialog(mol=WATER)
+    dialog._rel_formalism.setCurrentText("X2C")
+    assert dialog._basis_core.currentText() == "None"
+    assert "    Formalism X2C\n" in dialog.preview_text()

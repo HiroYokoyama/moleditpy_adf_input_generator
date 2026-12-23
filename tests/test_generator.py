@@ -4,7 +4,9 @@ import pytest
 
 from adf_input_generator.generator import (
     AdfOptions,
+    format_xyz_lines,
     generate_input,
+    job_notes,
     parse_xyz_lines,
 )
 
@@ -292,3 +294,49 @@ def test_excitations_block():
                 excitations_only_trip=True,
             ),
         )
+
+
+@pytest.mark.parametrize("xc", ["HF", "B3LYP", "PBE0"])
+def test_exact_exchange_with_a_frozen_core_has_a_note(xc):
+    assert "not recommend frozen cores" in job_notes(AdfOptions(xc=xc))[0]
+    assert job_notes(AdfOptions(xc=xc, basis_core="None")) == []
+    assert job_notes(AdfOptions(xc="PBE")) == []
+
+
+@pytest.mark.parametrize("formalism", ["X2C", "RA-X2C"])
+def test_x2c_is_for_all_electron_single_points(formalism):
+    with pytest.raises(ValueError, match="all-electron"):
+        generate_input(WATER, AdfOptions(relativity_formalism=formalism))
+    for job in ("GeometryOptimization", "Frequencies"):
+        with pytest.raises(ValueError, match="SinglePoint"):
+            generate_input(
+                WATER,
+                AdfOptions(relativity_formalism=formalism, basis_core="None", job=job),
+            )
+    text = generate_input(
+        WATER, AdfOptions(relativity_formalism=formalism, basis_core="None")
+    )
+    assert f"    Formalism {formalism}\n" in text
+
+
+@pytest.mark.parametrize("charge,multiplicity", [(1, 1), (0, 2), (0, 12), (11, 1)])
+def test_impossible_charge_and_multiplicity_refused(charge, multiplicity):
+    with pytest.raises(ValueError, match="electrons"):
+        generate_input(WATER, AdfOptions(charge=charge, multiplicity=multiplicity))
+
+
+def test_ghost_atoms_keep_their_basis_and_add_no_electrons():
+    atoms = [("O", 0.0, 0.0, 0.0), ("gh.h", 0.0, 0.0, 1.0)]
+    text = generate_input(atoms, AdfOptions(multiplicity=3))
+    assert "    Gh.H     0.000000" in text
+    with pytest.raises(ValueError, match="with 8 electrons"):
+        generate_input(atoms, AdfOptions(multiplicity=2))
+    with pytest.raises(ValueError, match="Invalid element"):
+        generate_input([("Gh.", 0.0, 0.0, 0.0)], AdfOptions())
+
+
+def test_format_xyz_lines_shows_an_unusable_atom():
+    text = format_xyz_lines([("*", 0.0, 0.0, 0.0)])
+    assert text.startswith("*")
+    with pytest.raises(ValueError, match="Invalid element"):
+        parse_xyz_lines(text)

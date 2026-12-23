@@ -1,7 +1,7 @@
 """Plugin entry points and metadata for the ADF Input Generator plugin."""
 
 PLUGIN_NAME = "ADF Input Generator"
-PLUGIN_VERSION = "0.1.2"
+PLUGIN_VERSION = "0.1.3"
 PLUGIN_AUTHOR = "HiroYokoyama"
 PLUGIN_DESCRIPTION = (
     "Generate AMS input files for the ADF engine (single point, geometry "
@@ -18,6 +18,15 @@ PLUGIN_LICENSE = "LGPL-3.0-or-later"
 _context = None  # Stored from initialize() so the menu action can use it
 
 
+def _current_file(mw):
+    """Return the path of the open file, or None."""
+    for owner, name in ((_context, "get_current_file"), (mw, "get_current_file_path")):
+        getter = getattr(owner, name, None)
+        if callable(getter):
+            return getter()
+    return None
+
+
 def _open_dialog(context=None, main_window=None):
     from .dialog import AdfInputGeneratorDialog, molecule_from_context
 
@@ -29,7 +38,7 @@ def _open_dialog(context=None, main_window=None):
     mol = molecule_from_context(context) if context is not None else None
     if mol is None and mw is not None:
         mol = getattr(mw, "current_mol", None)
-    filename = getattr(mw, "current_file_path", None) if mw is not None else None
+    filename = _current_file(mw)
     dialog = AdfInputGeneratorDialog(
         context, parent=mw, mol=mol, filename=filename
     )

@@ -207,6 +207,24 @@ def needs_all_electron(xc, job):
     return _xc_category(xc, job) in ("LibXC", "MetaGGA", "MetaHybrid")
 
 
+#: Formalisms that ADF has for all-electron single points only.
+_X2C_FORMALISMS = ("X2C", "RA-X2C")
+
+
+def job_notes(options):
+    """Return remarks on a valid input that the user should read."""
+    if options.basis_core != "None" and _xc_category(options.xc, options.job) in (
+        "HartreeFock",
+        "Hybrid",
+    ):
+        return [
+            f"{options.xc} uses Hartree-Fock exchange, for which the ADF manual does "
+            "not recommend frozen cores: the frozen orbitals are left out of the "
+            "exchange. Set Frozen core to None for an all-electron calculation."
+        ]
+    return []
+
+
 # Display name -> line emitted inside the XC block (None = no line).
 DISPERSIONS = {
     "None": None,
@@ -306,6 +324,17 @@ class AdfOptions:
                 f"Unknown relativity formalism: {self.relativity_formalism!r} "
                 f"(expected one of {RELATIVITY_FORMALISMS})"
             )
+        if self.relativity_formalism in _X2C_FORMALISMS and self.relativity_level != "None":
+            if self.basis_core != "None":
+                raise ValueError(
+                    f"{self.relativity_formalism} requires an all-electron basis: "
+                    "set Frozen core to None"
+                )
+            if self.job != "SinglePoint":
+                raise ValueError(
+                    f"{self.relativity_formalism} is available for the SinglePoint "
+                    "job only, not for geometry optimizations or frequencies"
+                )
         if not isinstance(self.scf_iterations, int) or self.scf_iterations < 1:
             raise ValueError("SCF iterations must be a positive integer")
         if not isinstance(self.scf_converge, (int, float)) or self.scf_converge <= 0:
@@ -346,6 +375,34 @@ class AdfOptions:
             raise ValueError("OnlySing and OnlyTrip are mutually exclusive")
 
 
+_ELEMENTS = (
+    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Sc Ti V Cr Mn Fe Co "
+    "Ni Cu Zn Ga Ge As Se Br Kr Rb Sr Y Zr Nb Mo Tc Ru Rh Pd Ag Cd In Sn Sb "
+    "Te I Xe Cs Ba La Ce Pr Nd Pm Sm Eu Gd Tb Dy Ho Er Tm Yb Lu Hf Ta W Re "
+    "Os Ir Pt Au Hg Tl Pb Bi Po At Rn Fr Ra Ac Th Pa U Np Pu Am Cm Bk Cf Es "
+    "Fm Md No Lr Rf Db Sg Bh Hs Mt Ds Rg Cn Nh Fl Mc Lv Ts Og"
+).split()
+
+#: Prefix of a ghost atom: basis functions without nucleus and electrons.
+GHOST_PREFIX = "Gh."
+
+
+def _check_electron_count(options, atoms):
+    """Refuse a multiplicity that the number of electrons does not allow."""
+    real = [atom[0] for atom in atoms if not atom[0].startswith(GHOST_PREFIX)]
+    if not all(symbol in _ELEMENTS for symbol in real):
+        return
+    electrons = sum(_ELEMENTS.index(symbol) + 1 for symbol in real) - options.charge
+    unpaired = options.multiplicity - 1
+    if electrons < 0:
+        raise ValueError(f"Charge {options.charge} removes more electrons than there are")
+    if unpaired > electrons or (electrons - unpaired) % 2:
+        raise ValueError(
+            f"Multiplicity {options.multiplicity} is not possible with {electrons} "
+            f"electrons (charge {options.charge})"
+        )
+
+
 def _validate_atoms(atoms):
     atoms = list(atoms)
     if not atoms:
@@ -353,13 +410,16 @@ def _validate_atoms(atoms):
     checked = []
     for entry in atoms:
         symbol, x, y, z = entry
+        element, prefix = symbol, ""
+        if isinstance(symbol, str) and symbol.lower().startswith(GHOST_PREFIX.lower()):
+            element, prefix = symbol[len(GHOST_PREFIX):], GHOST_PREFIX
         if (
-            not isinstance(symbol, str)
-            or not symbol.isalpha()
-            or not 1 <= len(symbol) <= 2
+            not isinstance(element, str)
+            or not element.isalpha()
+            or not 1 <= len(element) <= 2
         ):
             raise ValueError(f"Invalid element symbol: {symbol!r}")
-        checked.append((symbol.capitalize(), float(x), float(y), float(z)))
+        checked.append((prefix + element.capitalize(), float(x), float(y), float(z)))
     return checked
 
 
@@ -387,6 +447,7 @@ def generate_input(atoms, options=None):
         options = AdfOptions()
     options.validate()
     atoms = _validate_atoms(atoms)
+    _check_electron_count(options, atoms)
 
     lines = [f"Task {_TASK_FOR_JOB[options.job]}", ""]
     lines.append("System")
@@ -502,8 +563,11 @@ def parse_xyz_lines(text):
 
 
 def format_xyz_lines(atoms):
-    """Format atoms as ``El x y z`` lines for the dialog's atom editor."""
+    """Format atoms as ``El x y z`` lines for the dialog's atom editor.
+
+    Not validated: the user has to see an unusable atom to correct it.
+    """
     return "\n".join(
         f"{symbol:<2} {x:>12.6f} {y:>12.6f} {z:>12.6f}"
-        for symbol, x, y, z in _validate_atoms(atoms)
+        for symbol, x, y, z in atoms
     )
